@@ -1,31 +1,69 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# OLAF-Waechter: sofort kappen, JEDE SEKUNDE nachkappen, ca. alle 10 Min. Kontrolle + Alarm
-K="$HOME/olaf/olaf-kill.sh"; LOG="$HOME/olaf/boot.log"; D=/system/bin/dumpsys
-SH=/data/data/com.termux/files/usr/bin/sh
-olaftime() { $D activity freecess 2>/dev/null | grep -o -- "-olafEnabledTime : .* -mOLAFOn : [YN]"; }
-alarm() { echo "$(date '+%F %T') ALARM: $1" >> "$LOG"; timeout 10 termux-notification --id olaf-alarm --title "OLAF-Alarm" --content "$1" >/dev/null 2>&1; }
-S=$($SH "$K" | tr '\n' ' ')
-T0=$(olaftime)
-echo "$(date '+%F %T') START(1s) $S | $T0" >> "$LOG"
-timeout 10 termux-notification --id olaf --title "OLAF abgeschnitten" --content "$S" >/dev/null 2>&1
-case "$S" in *"| D"*) ;; *) alarm "Kappen fehlgeschlagen: $S";; esac
-i=0
-while true; do
-  sleep 1
-  $D activity freecess olaf off >/dev/null 2>&1
-  i=$((i+1))
-  if [ $((i % 500)) -eq 0 ]; then
-    S=$($SH "$K" | tr '\n' ' ')
-    T=$(olaftime)
-    P=""
-    for p in com.termux.api com.termux.boot com.termux.widget; do
-      e=$($D package $p 2>/dev/null | grep -o ' enabled=[0-9]' | head -1)
-      P="$P ${p#com.termux.}$e"
-      [ "$e" = " enabled=4" ] && alarm "Samsung hat $p abgeschaltet (Zustand 4)"
-    done
-    echo "$(date '+%F %T') $S |$P" >> "$LOG"
-    [ "$T" != "$T0" ] && { alarm "OLAF hat zugeschlagen: $T"; T0="$T"; }
-    case "$S" in *"| D"*) ;; *) alarm "Kappen fehlgeschlagen: $S";; esac
-    tail -n 200 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+# OLAF-Waechter v2: kappen, jede Sekunde nachkappen, alle 10 Min echte Kontrolle + Alarm
+TAKT=1      # Sekunden zwischen zwei "olaf off" (1 = wie bisher, 5 schont den Akku)
+PRUEF=600   # Sekunden zwischen zwei Kontrollen
+WACH=1      # 1 = termux-wake-lock: Schleife laeuft auch, wenn das Handy schlaeft
+DIR="$HOME/olaf"; K="$DIR/olaf-kill.sh"; LOG="$DIR/boot.log"; PIDF="$DIR/olaf-weg.pid"
+D=/system/bin/dumpsys; SH=/data/data/com.termux/files/usr/bin/sh
+
+# nur eine Instanz gleichzeitig
+alt=$(cat "$PIDF" 2>/dev/null)
+if [ -n "$alt" ] && [ "$alt" != "$$" ] && grep -q olaf-weg "/proc/$alt/cmdline" 2>/dev/null; then exit 0; fi
+echo $$ > "$PIDF"
+[ "$WACH" = 1 ] && termux-wake-lock
+
+log()   { echo "$(date '+%F %T') $*" >> "$LOG"; }
+alarm() { log "ALARM: $2"; timeout 10 termux-notification --id "olaf-$1" --title "OLAF-Alarm" --content "$2" >/dev/null 2>&1; }
+
+# setzt AN (Y/N, leer = nicht lesbar) und ZEIT (olafEnabledTime = zuletzt eingeschaltet)
+status() {
+  L=$($D activity freecess 2>/dev/null | grep -o -- "-olafEnabledTime : .* -mOLAFOn : [YN]" | head -n 1)
+  AN=${L##* }
+  Z=${L#-olafEnabledTime : }; ZEIT=${Z% -mOLAFOn : ?}
+}
+
+kontrolle() {
+  [ -f "$K" ] || alarm kill "$K fehlt"
+  S=$($SH "$K" 2>&1 | tr '\n' ' ')
+  status
+  if [ "$AN" = Y ]; then              # zweiter Versuch vor dem Alarm
+    $D activity freecess olaf off >/dev/null 2>&1; sleep 2; status
   fi
+  P=""; AUS=""
+  for p in com.termux.api com.termux.boot com.termux.widget; do
+    e=$($D package $p 2>/dev/null | grep -o ' enabled=[0-9]' | head -n 1)
+    P="$P ${p#com.termux.}$e"
+    case "$e" in " enabled="[234]) AUS="$AUS $p(${e#*=})" ;; esac
+  done
+  log "$1 OLAF=${AN:-?} zuletzt_an=${ZEIT:-?} | $S |$P"
+  case "$S" in *"Permission Denial"*) alarm dump "dumpsys verweigert: $S" ;; esac
+  [ -n "$AUS" ] && alarm app "Samsung hat abgeschaltet:$AUS"
+  case "$AN" in
+    N) ;;
+    Y) alarm an "OLAF ist AN, Abschalten wirkt nicht (eingeschaltet $ZEIT)" ;;
+    *) alarm lesen "OLAF-Status nicht lesbar" ;;
+  esac
+  if [ -n "$ZEIT" ] && [ -n "$ZEIT0" ] && [ "$ZEIT" != "$ZEIT0" ]; then
+    alarm neu "OLAF wurde wieder eingeschaltet: $ZEIT"
+  fi
+  [ -n "$ZEIT" ] && ZEIT0=$ZEIT
+  case "$AN" in N) T="OLAF aus" ;; Y) T="OLAF AN" ;; *) T="OLAF ?" ;; esac
+  timeout 10 termux-notification --id olaf --alert-once --title "$T" \
+    --content "Stand $(date +%H:%M), zuletzt eingeschaltet ${ZEIT:-?}" >/dev/null 2>&1
+  tail -n 300 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+}
+
+ZEIT0=""
+kontrolle START
+letzt=$(date +%s); naechst=$((letzt + PRUEF))
+while true; do
+  sleep "$TAKT"
+  $D activity freecess olaf off >/dev/null 2>&1
+  jetzt=$(date +%s)
+  [ $((jetzt - letzt)) -gt $((TAKT + 30)) ] && log "PAUSE: Schleife stand $((jetzt - letzt)) s still"
+  if [ "$jetzt" -ge "$naechst" ]; then
+    kontrolle CHECK
+    jetzt=$(date +%s); naechst=$((jetzt + PRUEF))
+  fi
+  letzt=$jetzt
 done
