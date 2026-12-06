@@ -63,9 +63,10 @@ deaktiviert und `4` deaktiviert bis zur Nutzung. `0` und `1` sind in Ordnung.
 - **`Olaf status: true/false` ist nicht der OLAF-Schalter.** Die Zeile kommt aus `dumpsys jobscheduler`, direkt nach
   `--disable-olaf-restrict true`. Um 22:12:21 stand dort `true(10412)`, während `mOLAFOn : N` war.
   `10412` ist die UID von Termux (`u0_a412`).
-- **OLAF wurde um 22:03:43 und um 22:38:30 eingeschaltet,** beide Male beim Start des Wächters.
-  `olaf-kill.sh` schaltet OLAF dabei nicht ein: Mehrere spätere Läufe änderten `olafEnabledTime` nicht.
-  Vermutung, noch unbestätigt: Samsung schaltet OLAF beim Hochfahren ein.
+- **OLAF wird beim Hochfahren eingeschaltet.** `olafEnabledTime` war 22:03:43, dann 22:38:30 und nach dem Neustart
+  um 23:01 schließlich 23:01:02.844, jedes Mal beim Start des Wächters. Der Wächter schaltet OLAF sofort wieder ab
+  (23:01: „OLAF aus“). `olaf-kill.sh` selbst schaltet OLAF nicht ein: Mehrere spätere Läufe änderten
+  `olafEnabledTime` nicht.
 - **Im Log von v1 gab es Lücken bis 62 Minuten statt etwa 8,6.** Die Schleife stand still, denn v1 hatte keinen Wake-Lock.
 - **Der Fehlalarm in v1:** v1 meldete jede Änderung von `olafEnabledTime`/`mOLAFOn` als „OLAF hat zugeschlagen“,
   also auch das gewünschte Abschalten von Y auf N. Außerdem galt `| D` als Erfolg. „| D“ gehört aber zur Zeile aus
@@ -96,8 +97,9 @@ Die Sicherung von v1 liegt auf dem Handy unter `~/olaf/olaf-weg.sh.alt`.
 - **Mit einem simulierten `dumpsys` unter `dash`** (dieselbe Shell wie Termux `sh`): Start mit eingeschaltetem OLAF,
   Wiedereinschalten, Termux:Boot im Zustand 4, unlesbarer Status, 6 s Stillstand, zweite Instanz.
   Alles wurde richtig gemeldet bzw. abgewiesen.
-- **Auf dem Gerät am 06.12.2026:** v2 installiert, `START OLAF=N` um 22:48:31. Die 10-Minuten-Kontrolle und der Start
-  nach einem Neustart sind auf dem Gerät noch nicht bestätigt.
+- **Auf dem Gerät am 06.12.2026:** v2 installiert, `START OLAF=N` um 22:48:31. Nach dem Neustart startete
+  Termux:Boot den Wächter (23:01: „OLAF aus“, Wake-Lock aktiv). Die 10-Minuten-Kontrolle ist auf dem Gerät noch
+  nicht bestätigt.
 
 ## Versionen
 
