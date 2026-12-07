@@ -33,6 +33,8 @@ Jeder Alarm erscheint als eigene Benachrichtigung „OLAF-Alarm“ und steht auc
 | `olaf-dump`  | `dumpsys` meldet „Permission Denial“. |
 | `olaf-app`   | Eine Termux-App hat den Zustand 2, 3 oder 4 (abgeschaltet). |
 | `olaf-kill`  | `~/olaf/olaf-kill.sh` fehlt. |
+| `olaf-takt`  | `TAKT` ist ungültig. Der Wächter läuft mit `1` weiter. |
+| `olaf-pruef` | `PRUEF` ist ungültig. Der Wächter läuft mit `600` weiter. |
 
 Wird Termux:API selbst abgeschaltet, kann keine Benachrichtigung mehr erscheinen. Der Alarm steht dann nur im Log.
 
@@ -43,6 +45,11 @@ Wird Termux:API selbst abgeschaltet, kann keine Benachrichtigung mehr erscheinen
 | `TAKT`   | `1`   | Sekunden zwischen zwei `olaf off`. `5` schont den Akku. |
 | `PRUEF`  | `600` | Sekunden zwischen zwei Kontrollen. |
 | `WACH`   | `1`   | `termux-wake-lock`: Die Schleife läuft weiter, wenn das Handy schläft. Kostet Akku. |
+
+`TAKT` und `PRUEF` müssen ganze Zahlen von 1 bis 99999 sein, denn `dash` rechnet nur mit ganzen Zahlen.
+Ungültig sind ein leerer Wert, `0`, eine führende Null (`05`), Kommazahlen (`0.001`), negative Zahlen und mehr als
+5 Stellen. Seit v2.1 löst ein ungültiger Wert einen Alarm aus, und der Wächter läuft mit dem Standardwert weiter.
+v2 brach in diesem Fall ohne Meldung ab.
 
 ## Logzeilen lesen
 
@@ -72,8 +79,8 @@ deaktiviert und `4` deaktiviert bis zur Nutzung. `0` und `1` sind in Ordnung.
 - **Ein `olaf off` dauert auf dem Gerät rund 11 ms.** Gemessen: 10 Aufrufe in `real 0.112s`, davon `user`+`sys` 0,109 s.
   Mehr als etwa 90 Aufrufe pro Sekunde gehen also nicht. Ohne Pause wäre ein Prozessorkern praktisch voll ausgelastet,
   die Arbeit des Systemdienstes noch nicht mitgerechnet. Bei `TAKT=1` kostet das etwa 1 % eines Kerns, und ein wieder
-  eingeschaltetes OLAF ist nach spätestens rund einer Sekunde wieder aus. `TAKT` muss eine ganze Zahl sein. Bei
-  `0.001` bricht das Script mit `Illegal number` ab.
+  eingeschaltetes OLAF ist nach spätestens rund einer Sekunde wieder aus. v2 brach bei `TAKT=0.001` mit
+  `Illegal number` ab. Seit v2.1 wird ein ungültiger Wert abgefangen (siehe Einstellungen).
 - **Im Log von v1 gab es Lücken bis 62 Minuten statt etwa 8,6.** Die Schleife stand still, denn v1 hatte keinen Wake-Lock.
 - **Der Fehlalarm in v1:** v1 meldete jede Änderung von `olafEnabledTime`/`mOLAFOn` als „OLAF hat zugeschlagen“,
   also auch das gewünschte Abschalten von Y auf N. Außerdem galt `| D` als Erfolg. „| D“ gehört aber zur Zeile aus
@@ -104,6 +111,9 @@ Die Sicherung von v1 liegt auf dem Handy unter `~/olaf/olaf-weg.sh.alt`.
 - **Mit einem simulierten `dumpsys` unter `dash`** (dieselbe Shell wie Termux `sh`): Start mit eingeschaltetem OLAF,
   Wiedereinschalten, Termux:Boot im Zustand 4, unlesbarer Status, 6 s Stillstand, zweite Instanz.
   Alles wurde richtig gemeldet bzw. abgewiesen.
+- **Die Prüfung in v2.1, ebenfalls simuliert:** Gültige Werte (`TAKT` 1 und 2) laufen ohne Alarm.
+  `TAKT` `0.001`, `0`, `05`, leer, `-1` und `123456` sowie `PRUEF` `abc` und `0.5` lösen jeweils einen Alarm aus.
+  Der Wächter läuft danach mit dem Standardwert weiter und macht seine Kontrollen.
 - **Auf dem Gerät am 06./07.12.2026:** v2 installiert, `START OLAF=N` um 22:48:31. Nach dem Neustart startete
   Termux:Boot den Wächter (23:01: „OLAF aus“, Wake-Lock aktiv). Bis 07.12. 22:35 schrieb er 141 `CHECK`-Zeilen,
   alle rund 10 Minuten, ohne Lücke, ohne `PAUSE` und ohne Alarm. Der Shell-Prozess brauchte dabei 2:55 Minuten
@@ -115,3 +125,5 @@ Die Sicherung von v1 liegt auf dem Handy unter `~/olaf/olaf-weg.sh.alt`.
 - **v2**: echte Statusprüfung über `mOLAFOn`/`olafEnabledTime`, kein Fehlalarm beim Abschalten, Wake-Lock,
   `PAUSE`-Erkennung, weitere Alarme, Status-Benachrichtigung, Sperre gegen doppelte Wächter. Die Kontrolle richtet
   sich nach der Uhr statt nach einem Zähler.
+- **v2.1**: prüft `TAKT` und `PRUEF`. Ein ungültiger Wert löst einen Alarm aus, und der Wächter läuft mit dem
+  Standardwert weiter, statt abzubrechen.

@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/sh
-# OLAF-Waechter v2: kappen, jede Sekunde nachkappen, alle 10 Min echte Kontrolle + Alarm
-TAKT=1      # Sekunden zwischen zwei "olaf off" (1 = wie bisher, 5 schont den Akku)
-PRUEF=600   # Sekunden zwischen zwei Kontrollen
+# OLAF-Waechter v2.1: kappen, jede Sekunde nachkappen, alle 10 Min echte Kontrolle + Alarm
+TAKT=1      # Sekunden zwischen zwei "olaf off", ganze Zahl 1-99999 (1 = wie bisher, 5 schont den Akku)
+PRUEF=600   # Sekunden zwischen zwei Kontrollen, ganze Zahl 1-99999
 WACH=1      # 1 = termux-wake-lock: Schleife laeuft auch, wenn das Handy schlaeft
 DIR="$HOME/olaf"; K="$DIR/olaf-kill.sh"; LOG="$DIR/boot.log"; PIDF="$DIR/olaf-weg.pid"
 D=/system/bin/dumpsys; SH=/data/data/com.termux/files/usr/bin/sh
@@ -14,6 +14,11 @@ echo $$ > "$PIDF"
 
 log()   { echo "$(date '+%F %T') $*" >> "$LOG"; }
 alarm() { log "ALARM: $2"; timeout 10 termux-notification --id "olaf-$1" --title "OLAF-Alarm" --content "$2" >/dev/null 2>&1; }
+
+# TAKT/PRUEF pruefen: dash rechnet nur mit ganzen Zahlen und bricht sonst ab (z. B. bei 0.001).
+# Ungueltig: leer, 0 oder fuehrende 0, Nicht-Ziffern, mehr als 5 Stellen -> Alarm + Standardwert.
+case "$TAKT" in ''|0*|*[!0-9]*|??????*) alarm takt "TAKT=$TAKT ungueltig (ganze Zahl 1-99999), nehme 1"; TAKT=1 ;; esac
+case "$PRUEF" in ''|0*|*[!0-9]*|??????*) alarm pruef "PRUEF=$PRUEF ungueltig (ganze Zahl 1-99999), nehme 600"; PRUEF=600 ;; esac
 
 # setzt AN (Y/N, leer = nicht lesbar) und ZEIT (olafEnabledTime = zuletzt eingeschaltet)
 status() {
