@@ -69,6 +69,11 @@ deaktiviert und `4` deaktiviert bis zur Nutzung. `0` und `1` sind in Ordnung.
   `olafEnabledTime` nicht.
 - **Nach dem Hochfahren wurde OLAF nicht erneut eingeschaltet:** `olafEnabledTime` blieb von 06.12. 23:01:02 bis
   mindestens 07.12. 22:39 unverändert (rund 23,5 Stunden).
+- **Ein `olaf off` dauert auf dem Gerät rund 11 ms.** Gemessen: 10 Aufrufe in `real 0.112s`, davon `user`+`sys` 0,109 s.
+  Mehr als etwa 90 Aufrufe pro Sekunde gehen also nicht. Ohne Pause wäre ein Prozessorkern praktisch voll ausgelastet,
+  die Arbeit des Systemdienstes noch nicht mitgerechnet. Bei `TAKT=1` kostet das etwa 1 % eines Kerns, und ein wieder
+  eingeschaltetes OLAF ist nach spätestens rund einer Sekunde wieder aus. `TAKT` muss eine ganze Zahl sein. Bei
+  `0.001` bricht das Script mit `Illegal number` ab.
 - **Im Log von v1 gab es Lücken bis 62 Minuten statt etwa 8,6.** Die Schleife stand still, denn v1 hatte keinen Wake-Lock.
 - **Der Fehlalarm in v1:** v1 meldete jede Änderung von `olafEnabledTime`/`mOLAFOn` als „OLAF hat zugeschlagen“,
   also auch das gewünschte Abschalten von Y auf N. Außerdem galt `| D` als Erfolg. „| D“ gehört aber zur Zeile aus
